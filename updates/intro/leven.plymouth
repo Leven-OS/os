@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Leven
+Description=Úvodní obrazovka a průběh aktualizace
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/leven
+ScriptFile=/usr/share/plymouth/themes/leven/leven.script

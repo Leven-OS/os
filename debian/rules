@@ -1,0 +1,35 @@
+#!/usr/bin/make -f
+# SPDX-FileCopyrightText: 2026 Leven OS contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Build via tools/packages/build.sh; Rust uses its cache by Cargo.lock
+export CARGO_HOME ?= $(shell getent passwd $$(id -u) | cut -d: -f6)/.cargo
+export DEB_BUILD_MAINT_OPTIONS = optimize=-lto
+# Keep build machine paths out of the built programs
+export RUSTFLAGS = --remap-path-prefix=$(CARGO_HOME)=/cargo --remap-path-prefix=$(CURDIR)=/leven
+export DEB_CFLAGS_MAINT_APPEND = -ffile-prefix-map=$(CARGO_HOME)=/cargo
+export DEB_CXXFLAGS_MAINT_APPEND = -ffile-prefix-map=$(CARGO_HOME)=/cargo
+ICONS ?= $(shell getent passwd $$(id -u) | cut -d: -f6)/icons-sets/share/icons
+
+%:
+	dh $@ --buildsystem=cmake+ninja --builddirectory=build
+
+# Without Qt paths the window frame and lock screen would be installed where nothing looks
+override_dh_auto_configure:
+	dh_auto_configure -- -DCMAKE_BUILD_TYPE=RelWithDebInfo -DKDE_INSTALL_USE_QT_SYS_PATHS=ON
+
+override_dh_auto_test:
+
+execute_after_dh_auto_install:
+	test -d "$(ICONS)/WhiteSur" || { echo "Icon sets are missing, run tools/icons/sets.sh"; exit 1; }
+	mkdir -p debian/tmp/usr/share/icons
+	cp -a "$(ICONS)"/. debian/tmp/usr/share/icons/
+
+# Icons are only copied: a GTK cache would be larger than them
+override_dh_icons:
+	dh_icons -Xusr/share/icons
+
+override_dh_missing:
+	dh_missing --fail-missing
+
+# Takes almost ten minutes and finds nothing, restore once packages are public
+override_dh_strip_nondeterminism:

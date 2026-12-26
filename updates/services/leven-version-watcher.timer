@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2026 Leven OS contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Unit]
+Description=Časový limit pro první start nové verze systému
+DefaultDependencies=no
+ConditionKernelCommandLine=leven.version
+[Timer]
+OnBootSec=6min
+[Install]
+WantedBy=sysinit.target

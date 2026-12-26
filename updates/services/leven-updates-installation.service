@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 Leven OS contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Unit]
+Description=Instalace připravené aktualizace systému
+DefaultDependencies=no
+Requires=sysinit.target
+After=sysinit.target system-update-pre.target
+Before=shutdown.target system-update.target
+RequiresMountsFor=/boot/version /var/cache /var/log
+Conflicts=shutdown.target
+# Reboots in any outcome, after an error into the same version as before
+SuccessAction=reboot
+FailureAction=reboot
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/leven-updates/leven-updates install
+TimeoutStartSec=60min

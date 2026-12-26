@@ -1,0 +1,105 @@
+#!/bin/bash
+# SPDX-FileCopyrightText: 2026 Leven OS contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+# System update: download in the background, once approved install into a copy at next boot.
+# Design: docs/specification/11-system-image.md
+set -euo pipefail
+export LC_ALL=C.UTF-8 PATH=/usr/sbin:/usr/bin:/sbin:/bin DEBIAN_FRONTEND=noninteractive
+Z=/boot/version D=/run/leven-version/disk N=/run/leven-version/freshOne S=/var/lib/leven-updates LINK=/system-update AUTOMATICALLY=/etc/org.levenos/forUpdate-automatically
+# Without these the computer would not boot or show a desktop. Updates removing them are refused.
+NEEDED="systemd linux-image-generic dracut btrfs-progs greetd kwin-wayland network-manager leven-desktop leven-greeter leven-updates"
+# Free space required to start (MB)
+SPOT=3000 SPACE_START=400
+APT=(-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold -o APT::Get::Always-Include-Phased-Updates=false -o DPkg::Lock::Timeout=60 -y)
+mkdir -p "$S"
+say() { echo "leven-updates: $*" >&2; }
+# Status word for Settings: nothing, downloaded, ready, error <why>
+status() { printf '%s\n' "$*" >"$S/status.freshOne"; mv "$S/status.freshOne" "$S/status"; }
+error() { say "$1: ${2:-}"; status "error $1"; exit 1; }
+is_vacant() { df -BM --output=avail "$1" | tail -1 | tr -dc 0-9; }
+screen() {
+    if command -v plymouth >/dev/null && plymouth --ping 2>/dev/null; then
+        # The splash (intro/leven.script) waits for the language first
+        [ "$1" -gt 5 ] || { plymouth change-mode --system-upgrade; grep -q '^LANG=cs' /etc/locale.conf 2>/dev/null && plymouth display-message --text=cs || plymouth display-message --text=en; }
+        plymouth system-update --progress="$1"
+    else printf '\r  Počítač se aktualizuje, nevypínejte ho.  %s %%  ' "$1" >/dev/console 2>/dev/null || true; fi
+}
+
+download() {
+    [ -n "$(sed -n 's/.*leven\.version=//p' /proc/cmdline)" ] || { say "this system has no versions"; exit 0; }
+    # Ready without the link means systemd removed it and install never ran. Start over.
+    [ "$(cat "$S/status" 2>/dev/null)" = ready ] && [ -L $LINK ] && exit 0
+    # The bootloader is not updated with the rest: rollback cannot restore it
+    apt-mark hold $(dpkg-query -Wf '${db:Status-Status} ${Package}\n' 'shim-signed' 'grub-efi*' 2>/dev/null | sed -n 's/^installed //p') >/dev/null 2>&1 || true
+    apt-get -q update -o APT::Update::Error-Mode=any >"$S/record-downloading" 2>&1 || error internet "package list did not download"
+    local plan; plan=$(apt-get "${APT[@]}" -s dist-upgrade) || error packages "apt cannot build the upgrade"
+    local gone b; gone=$(sed -n 's/^Remv \([^ ]*\).*/\1/p' <<<"$plan")
+    for b in $NEEDED; do grep -qx "$b" <<<"$gone" && error packages "the update would remove $b"; done
+    # Name, old version, new version. Read by Settings.
+    sed -n 's/^Inst \([^ ]*\) \[\([^]]*\)\] (\([^ ]*\) .*/\1 \2 \3/p; s/^Inst \([^ ]*\) (\([^ ]*\) .*/\1 - \2/p' <<<"$plan" >"$S/list"
+    [ -s "$S/list" ] || { status nothing; date +%s >"$S/checksum"; exit 0; }
+    [ "$(is_vacant /)" -ge $SPOT ] || error spot
+    apt-get "${APT[@]}" --download-only dist-upgrade >>"$S/record-downloading" 2>&1 || error internet "packages did not download"
+    status downloaded; date +%s >"$S/checksum"
+    # The computer owner approved updates permanently
+    [ ! -e "$AUTOMATICALLY" ] || prepare
+}
+
+prepare() {
+    [ "$(cat "$S/status" 2>/dev/null)" = downloaded ] || exit 1
+    [ "$(is_vacant /)" -ge $SPOT ] && [ "$(is_vacant $Z)" -ge $SPACE_START ] || error spot
+    ln -sfn "$S" $LINK; status ready
+}
+cancel() { [ "$(readlink $LINK 2>/dev/null)" = "$S" ] && rm -f $LINK; [ "$(cat "$S/status" 2>/dev/null)" = ready ] && status downloaded; return 0; }
+
+automatically() {
+    if [ "${1:-}" = yes ]; then mkdir -p "${AUTOMATICALLY%/*}"; touch "$AUTOMATICALLY"; [ "$(cat "$S/status" 2>/dev/null)" != downloaded ] || prepare; else rm -f "$AUTOMATICALLY"; fi
+}
+
+disconnect() { umount -R "$N" 2>/dev/null || umount -Rl "$N" 2>/dev/null || true; }
+hasFailed() {
+    trap - ERR; say "installation skončila na řádku $1"; [ -n "${2:-}" ] || set -- "$1" installation
+    disconnect; [ -d "$D/version/freshOne" ] && btrfs subvolume delete -R "$D/version/freshOne" >/dev/null || true; rm -rf "$Z/freshOne"
+    cp "$S/record" "$S/record-errors" 2>/dev/null || true; status "error $2"; sync; exit 1
+}
+# Runs in system-update.target, nobody else is logged in
+install() {
+    [ "$(readlink $LINK 2>/dev/null)" = "$S" ] || exit 0
+    # First, so a power cut does not cause endless retries
+    rm -f $LINK; status "error interrupted"; sync
+    trap 'hasFailed $LINENO' ERR; set -E
+    local ted following core uuid; ted=$(sed -n 's/.*\bleven\.version=\([0-9]\+\).*/\1/p' /proc/cmdline)
+    screen 2
+    mountpoint -q "$D" || { mkdir -p "$D"; mount -t btrfs -o subvolid=5,noatime "$(findmnt -nvo SOURCE /)" "$D"; }
+    [ -d "$D/version/freshOne" ] && btrfs subvolume delete -R "$D/version/freshOne"; rm -rf "$Z/freshOne"
+    { [ "$(is_vacant /)" -ge $((SPOT / 2)) ] && [ "$(is_vacant $Z)" -ge $SPACE_START ]; } || hasFailed $LINENO spot
+    btrfs subvolume snapshot "$D/version/$ted" "$D/version/freshOne"
+    mkdir -p "$N"; mount --bind "$D/version/freshOne" "$N"; mount --make-private "$N"
+    mount -t proc proc "$N/proc"; mount -t sysfs -o ro sysfs "$N/sys"; mount --rbind /dev "$N/dev"; mount --make-rslave "$N/dev"
+    mount -t tmpfs tmpfs "$N/run"; mount -t tmpfs tmpfs "$N/tmp"; mount --bind /var/cache "$N/var/cache"; mount --bind /var/log "$N/var/log"
+    # Services do not start in the copy, the boot file is built once at the end
+    printf '#!/bin/sh\nexit 101\n' >"$N/usr/sbin/policy-rc.d"; chmod +x "$N/usr/sbin/policy-rc.d"
+    # apt reports progress on descriptor 3
+    ( set +E; trap - ERR; INITRD=No chroot "$N" apt-get "${APT[@]}" --no-download -o APT::Status-Fd=3 dist-upgrade 3>&1 >"$S/record" 2>&1 ||
+        echo "error:$?" ) | while IFS=: read -r kind _ how_many _; do
+            case $kind in pmstatus) p=${how_many%%.*}; [ "${p:-0}" = "${m:-x}" ] || { m=$p; screen $((5 + p * 70 / 100)); };; error) touch "$N/run/error";; esac
+        done
+    [ ! -e "$N/run/error" ] || hasFailed $LINENO packages
+    [ -z "$(chroot "$N" dpkg --audit)" ] || hasFailed $LINENO packages
+    rm "$N/usr/sbin/policy-rc.d"; screen 78
+    core=$(ls "$N/lib/modules" | grep '^[0-9]' | sort -V | tail -1); [ -s "$N/boot/vmlinuz-$core" ] || hasFailed $LINENO core
+    chroot "$N" dracut --force --no-hostonly --add btrfs --omit "nfs iscsi multipath lvm mdraid" --zstd "/boot/initrd.img-$core" "$core" >>"$S/record" 2>&1
+    screen 92; mkdir "$Z/freshOne"
+    cp "$N/boot/vmlinuz-$core" "$Z/freshOne/vmlinuz"; cp "$N/boot/initrd.img-$core" "$Z/freshOne/initrd"; sync -f "$Z"
+    cmp "$N/boot/initrd.img-$core" "$Z/freshOne/initrd"; [ -s "$Z/freshOne/initrd" ]
+    printf 'Version z %s (%s)' "$(date '+%-d. %-m. %Y')" "$core" >"$Z/freshOne/label"
+    # What waits in the new version for its first boot
+    printf 'nothing\n' >"$N$S/status"; cp "$S/list" "$N$S/latest-list"; date +%s >"$N$S/latest"; rm -f "$N$S"/{failure,isRollback}
+    disconnect; sync
+    following=$(( $(ls "$D/version" | grep -x '[0-9]*' | sort -n | tail -1) + 1 ))
+    # The new version is now complete. It boots once the last step says so.
+    mv "$D/version/freshOne" "$D/version/$following"; mv "$Z/freshOne" "$Z/$following"; sync
+    /usr/lib/leven-updates/leven-version entries
+    grub-editenv $Z/grub/grubenv set "candidate=$following" attempts=2; status nothing; sync; screen 100
+}
+case ${1:-} in download|prepare|cancel|install) "$1";; automatically) automatically "${2:-}";; *) echo "usage: leven-updates download|prepare|cancel|install" >&2; exit 2;; esac

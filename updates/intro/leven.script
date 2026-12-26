@@ -1,0 +1,29 @@
+// SPDX-FileCopyrightText: 2026 Leven OS contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+// On startup only the logo; during updates also a headline, explanation and indicator. tools/intro.py draws for 2160 rows.
+Window.SetBackgroundTopColor(0.086, 0.102, 0.098);
+Window.SetBackgroundBottomColor(0.086, 0.102, 0.098);
+breadth = Window.GetWidth(); tallness = Window.GetHeight();
+scaleFactor = tallness / 2160; if (scaleFactor < 0.42) scaleFactor = 0.42;
+
+fun picture(name) { o = Image(name); return o.Scale(Math.Int(o.GetWidth() * scaleFactor), Math.Int(o.GetHeight() * scaleFactor)); }
+fun centerHorizontally(s, o, y) { s.SetX(Window.GetX() + Math.Int(breadth / 2 - o.GetWidth() / 2)); s.SetY(Window.GetY() + Math.Int(y)); }
+
+character.picture = picture("logo.png"); character.sprite = Sprite(character.picture);
+centerHorizontally(character.sprite, character.picture, tallness * 0.42 - character.picture.GetHeight() / 2);
+
+revealed = 0;
+fun reveal(language) {
+    if (revealed) return;
+    global.revealed = 1;
+    global.headline = picture("headline-" + language + ".png"); global.s_heading = Sprite(headline); centerHorizontally(s_heading, headline, tallness * 0.42 + 150 * scaleFactor);
+    global.description = picture("description-" + language + ".png"); global.s_description = Sprite(description); centerHorizontally(s_description, description, tallness * 0.42 + 245 * scaleFactor);
+    global.len = Math.Int(640 * scaleFactor); global.thickness = Math.Int(8 * scaleFactor + 0.5);
+    global.travel = Image("travel.png").Scale(len, thickness); global.s_track = Sprite(travel); centerHorizontally(s_track, travel, tallness * 0.42 + 350 * scaleFactor);
+    global.populate = Image("populate.png"); global.s_fill = Sprite(); s_fill.SetX(s_track.GetX()); s_fill.SetY(s_track.GetY()); s_fill.SetZ(2);
+}
+// Updates sends language first, later percentLabel
+fun message(text) { if (text == "cs" || text == "en") reveal(text); }
+fun progress(percent) { if (!revealed) return; d = Math.Int(len * percent / 100); if (d < thickness) d = thickness; s_fill.SetImage(populate.Scale(d, thickness)); }
+Plymouth.SetMessageFunction(message);
+Plymouth.SetSystemUpdateFunction(progress);

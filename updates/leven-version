@@ -1,0 +1,140 @@
+#!/bin/bash
+# SPDX-FileCopyrightText: 2026 Leven OS contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+# System versions: each is a Btrfs subvolume version/N and folder N on the boot partition. A finished version is never touched.
+# Design: docs/specification/11-system-image.md. Run as root by boot services and update install.
+set -euo pipefail
+export LC_ALL=C.UTF-8 PATH=/usr/sbin:/usr/bin:/sbin:/bin
+NAME=Leven Z=/boot/version ENV=$Z/grub/grubenv D=/run/leven-version/disk REVEALED=leven-greeter-revealed
+say() { echo "leven-version: $*" >&2; }
+die() { say "$*"; exit 1; }
+is_running() { sed -n 's/.*\bleven\.version=\([0-9]\+\).*/\1/p' /proc/cmdline; }
+value() { grub-editenv "$ENV" list | sed -n "s/^$1=//p"; }
+# An empty value deletes the variable
+apply() { local p; for p; do if [ -n "${p#*=}" ]; then grub-editenv "$ENV" set "$p"; else grub-editenv "$ENV" unset "${p%%=*}"; fi; done; sync -f "$ENV"; }
+attach() { mountpoint -q "$D" && return; mkdir -p "$D"; mount -t btrfs -o subvolid=5,noatime "$(findmnt -nvo SOURCE /)" "$D"; }
+# A finished version has the system and both boot files
+version() { local v; for v in "$D"/version/*/; do v=$(basename "$v"); [[ $v =~ ^[0-9]+$ ]] && [ -s "$Z/$v/vmlinuz" ] && [ -s "$Z/$v/initrd" ] && echo "$v"; done | sort -n; }
+
+# Boot menu. Only written here, newest version first.
+entries() {
+    local v label uuid i=0 className language=en; grep -q "^LANG=cs" /etc/locale.conf 2>/dev/null && language=cs; uuid=$(findmnt -nvo UUID /)
+    for v in $(version | sort -rn); do
+        # Top entry has just the system name, only older versions need a label
+        label=$(cat "$Z/$v/label" 2>/dev/null || echo "Version $v"); [ $i = 0 ] && { label=$NAME; className=leven; } || { label="$NAME: $label"; className=older-$language; }
+        printf 'menuentry "%s" --class %s --id v%s {\n    linux /%s/vmlinuz root=UUID=%s rootflags=subvol=version/%s,noatime rw leven.version=%s rd.shell=0 rd.emergency=reboot panic=10 quiet splash loglevel=3 $extra\n    initrd /%s/initrd\n}\n' "$label" "$className" "$v" "$v" "$uuid" "$v" "$v" "$v"
+        # GRUB takes the fallback entry only by position, not by name
+        printf 'if [ "$good" = "%s" ]; then set fallback=%s; fi\n' "$v" $((i++))
+    done >"$Z/grub/version.freshOne"
+    sync -f "$Z/grub/version.freshOne"; mv "$Z/grub/version.freshOne" "$Z/grub/version.cfg"; sync -f "$Z"
+}
+
+# Rollback keeps people and passwords, networks, paired devices, fingerprints, printers. $1 from, $2 to (system roots)
+transfer() {
+    python3 - "$1" "$2" <<'P'
+import os, shutil, sys
+origin, destination = sys.argv[1:]
+def cti(k, s):
+    try: return [r.split(":") for r in open(f"{k}/etc/{s}").read().splitlines() if r]
+    except FileNotFoundError: return []
+def write(s, lines):
+    p = f"{destination}/etc/{s}"; st = os.stat(p)
+    with open(p + ".leven", "w") as f:
+        os.fchmod(f.fileno(), st.st_mode & 0o7777); os.fchown(f.fileno(), st.st_uid, st.st_gid)
+        f.write("".join(":".join(r) + "\n" for r in lines)); f.flush(); os.fsync(f.fileno())
+    os.replace(p + ".leven", p)
+person = lambda r: r[2].isdigit() and 1000 <= int(r[2]) < 60000
+people = {k: {r[0] for r in cti(k, "passwd") if person(r)} for k in (origin, destination)}
+if not people[origin]: sys.exit("no human user in the source, not transferring anything")
+for s in ("passwd", "shadow", "subuid", "subgid"):
+    write(s, [r for r in cti(destination, s) if r[0] not in people[destination] | people[origin]] + [r for r in cti(origin, s) if r[0] in people[origin]])
+# User groups whole, system groups only their human members. Root may have its own password too.
+custom = {k: {r[0] for r in cti(k, "group") if person(r)} for k in (origin, destination)}
+for s in ("group", "gshadow"):
+    sourceRef = {r[0]: r for r in cti(origin, s)}; ven = []
+    for r in cti(destination, s):
+        if r[0] in custom[destination] | custom[origin]: continue
+        if r[0] in sourceRef: r[3] = ",".join([c for c in r[3].split(",") if c and c not in people[destination] | people[origin]] + [c for c in sourceRef[r[0]][3].split(",") if c in people[origin]])
+        ven.append(r)
+    write(s, ven + [r for n, r in sourceRef.items() if n in custom[origin]])
+secret = {r[0]: r for r in cti(origin, "shadow")}.get("root")
+if secret: write("shadow", [secret if r[0] == "root" else r for r in cti(destination, "shadow")])
+for c in ("etc/NetworkManager/system-connections", "var/lib/NetworkManager", "var/lib/bluetooth", "var/lib/AccountsService", "var/lib/fprint",
+          "etc/cups/printers.conf", "etc/cups/ppd", "etc/org.levenos", "var/lib/org.levenos", "etc/localtime", "etc/hostname", "etc/adjtime"):
+    a, b = f"{origin}/{c}", f"{destination}/{c}"
+    if not os.path.lexists(a): continue
+    os.makedirs(os.path.dirname(b), exist_ok=True)
+    # Full copy beside first, then swap, so a power cut leaves no half state.
+    freshOne, former = b + ".leven-freshOne", b + ".leven-former"
+    for x in (freshOne, former): shutil.rmtree(x) if os.path.isdir(x) and not os.path.islink(x) else os.path.lexists(x) and os.remove(x)
+    if os.system(f"cp -a --reflink=auto -- '{a}' '{freshOne}'"): sys.exit(f"cannot copy {c}")
+    if os.path.lexists(b): os.rename(b, former)
+    os.rename(freshOne, b)
+    shutil.rmtree(former) if os.path.isdir(former) and not os.path.islink(former) else os.path.lexists(former) and os.remove(former)
+P
+}
+
+# Keeps only the running, previous and bootloader-promised versions. Untried and unfinished ones go.
+cleanup() {
+    local v keep; attach; keep=" $(is_running) $(value good) $(value latest) $(value previous) $(value candidate) "
+    # Remove from the boot menu first, then from disk
+    for v in $(ls "$Z" "$D/version" | grep -x '[0-9]*' | sort -un); do
+        case $keep in *" $v "*) continue;; esac
+        [ -d "$Z/$v" ] && mv -T "$Z/$v" "$Z/gone-$v"; [ -d "$D/version/$v" ] && mv -T "$D/version/$v" "$D/version/gone-$v"
+    done
+    entries; rm -rf "$Z"/gone-* "$Z"/freshOne
+    for v in "$D"/version/freshOne "$D"/version/gone-*; do [ -d "$v" ] && btrfs subvolume delete -R "$v" >/dev/null; done; return 0
+}
+# The installer marks unfinished partitions so it may erase them. A booted system is no longer unfinished.
+complete_install() {
+    local kde name o d n
+    while read -r kde name; do
+        o=$(basename "$(findmnt -nvo SOURCE "$kde")"); n=$(cat "/sys/class/block/$o/partition" 2>/dev/null) || continue
+        d=/dev/$(basename "$(readlink -f "/sys/class/block/$o/..")")
+        [ "$(sfdisk --part-label "$d" "$n" 2>/dev/null)" != leven-installation ] || sfdisk -q --no-reread --part-label "$d" "$n" "$name" || say "oddíl $o se nepřejmenoval"
+    done <<<$'/ leven-system\n/boot/version leven-start'
+}
+# A logged-in user proves the system works and must never be rebooted under their hands
+somebody() { loginctl list-sessions --no-legend 2>/dev/null | awk '$2 >= 1000 && $2 < 60000 {n = 1} END {exit !n}'; }
+funguje() { [ -e "/run/user/$(id -u _greetd)/$REVEALED" ] || somebody; }
+
+case ${1:-} in
+status) echo "is_running=$(is_running)"; grub-editenv "$ENV" list; attach; echo "version=$(version | paste -sd' ')";;
+# Early at boot, before anyone logs in
+start)
+    v=$(is_running); [ -n "$v" ] || exit 0; latest=$(value latest); complete_install
+    # The trial version was made from the last one, nothing to transfer
+    [ "$v" = "$(value candidate)" ] && exit 0
+    if [ -n "$latest" ] && [ "$v" != "$latest" ]; then
+        attach
+        mkdir -p /var/lib/leven-updates; rm -f /var/lib/leven-updates/notTransferred
+        if [ -d "$D/version/$latest/etc" ] && ! transfer "$D/version/$latest" /; then
+            # "latest" stays: the source is not deleted and it is retried next time
+            say "lidé a sítě z version $latest se nepřenesli"; echo "$latest" >/var/lib/leven-updates/notTransferred; apply "good=$v"; exit 0
+        fi
+        echo "$latest $v" >/var/lib/leven-updates/isRollback; sync -f /
+        apply "previous=$latest" "latest=$v" "good=$v"
+    fi;;
+# Waits for the login screen. Until then the new version does not count as good.
+confirm)
+    v=$(is_running); [ -n "$v" ] || exit 0; isTrying=; [ "$v" = "$(value candidate)" ] && isTrying=1
+    for ((i = 0; i < ${WAIT_SECONDS:-180}; i++)); do funguje && break; sleep 1; done
+    if ! funguje; then
+        [ -n "$isTrying" ] || exit 0
+        say "version $v neukázala přihlášení, restartuji"; sync; systemctl reboot; exit 0
+    fi
+    if [ -n "$isTrying" ]; then apply "good=$v" "previous=$(value latest)" "latest=$v" candidate= attempts= failure=; say "version $v je potvrzená"
+    else
+        # The new version had its attempt yet this one runs: kernel failed to load, or an older one was chosen
+        n=$(value candidate); if [ -n "$n" ] && [ "$(value attempts)" != 2 ]; then apply "failure=$n" candidate= attempts=; fi
+        n=$(value failure)
+        if [ -n "$n" ]; then mkdir -p /var/lib/leven-updates; echo "$n" >/var/lib/leven-updates/failure; apply failure=; fi
+        [ -n "$(value latest)" ] || apply "latest=$v"
+    fi
+    cleanup;;
+# The system fell into emergency mode. No point keeping the tried version.
+emergency) [ -n "$(is_running)" ] && [ "$(is_running)" = "$(value candidate)" ] && ! somebody && { sync; systemctl reboot --force; }; exit 0;;
+entries) attach; entries;;
+cleanup) cleanup;;
+*) die "usage: leven-version status|start|confirm|emergency|entries|cleanup";;
+esac

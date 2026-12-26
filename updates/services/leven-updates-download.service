@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: 2026 Leven OS contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Unit]
+Description=Stažení aktualizace systému na pozadí
+ConditionKernelCommandLine=leven.version
+ConditionACPower=true
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/leven-updates/leven-updates download
+Nice=15
+IOSchedulingClass=idle

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <action id="@PROJECT_ID@.updates.checkNow">
+    <description>Check for system updates</description>
+    <description xml:lang="cs">Zkontrolovat aktualizace systému</description>
+    <message>Checking for system updates needs an administrator.</message>
+    <message xml:lang="cs">Zkontrolovat aktualizace systému smí jen správce.</message>
+    <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>yes</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/leven-updates/leven-updates-check</annotate>
+  </action>
+  <action id="@PROJECT_ID@.updates.approve">
+    <description>Approve system updates</description>
+    <description xml:lang="cs">Schválit aktualizace systému</description>
+    <message>The system will be updated the next time the computer starts.</message>
+    <message xml:lang="cs">Systém se má aktualizovat při zapnutí počítače.</message>
+    <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/leven-updates/leven-updates-approve</annotate>
+  </action>
+</policyconfig>

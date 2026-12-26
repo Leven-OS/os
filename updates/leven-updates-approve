@@ -1,0 +1,12 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Leven OS contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Admin-only actions called by Settings via pkexec: approve downloaded, cancel, or approve permanently
+A=/usr/lib/leven-updates/leven-updates
+case ${1:-} in
+yes) exec "$A" prepare;;
+ne) exec "$A" cancel;;
+automatically) exec "$A" automatically yes;;
+notAutomatic) exec "$A" automatically ne;;
+*) exit 2;;
+esac

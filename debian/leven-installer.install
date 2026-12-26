@@ -1,0 +1,4 @@
+usr/bin/leven-installer
+usr/lib/leven-installer
+usr/share/applications/org.levenos.installer.desktop
+usr/share/polkit-1/actions/org.levenos.installer.policy

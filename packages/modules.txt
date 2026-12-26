@@ -1,0 +1,16 @@
+QtCore
+QtQml
+QtQuick
+QtQuick.Dialogs
+QtQuick.Effects
+QtQuick.Layouts
+QtQuick.Shapes
+org.kde.kirigami
+org.kde.notificationmanager
+org.kde.pipewire
+org.kde.plasma.private.keyboardindicator
+org.kde.plasma.private.mpris
+org.kde.plasma.private.sessions
+org.kde.plasma.private.volume
+org.kde.plasma.workspace.keyboardlayout
+org.kde.taskmanager

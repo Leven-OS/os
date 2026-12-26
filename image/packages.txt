@@ -1,0 +1,81 @@
+# Contents of the image. One package per line, no recommends. Nothing is added silently.
+# Base and boot
+systemd-sysv
+systemd-resolved
+systemd-timesyncd
+dbus-user-session
+libpam-systemd
+polkitd
+sudo
+# greetd verifies passwords using its file but does not depend on it
+login
+ca-certificates
+kmod
+udev
+linux-image-generic
+dracut
+dmsetup
+zstd
+intel-microcode
+amd64-microcode
+# Czech
+locales
+language-pack-cs
+# Names of the Documents and Pictures folders and GTK program windows
+language-pack-gnome-cs
+tzdata
+console-setup
+keyboard-configuration
+# Graphics and sound
+libgl1-mesa-dri
+mesa-vulkan-drivers
+libegl-mesa0
+xwayland
+rtkit
+# Network and devices
+network-manager
+wpasupplicant
+bluez
+firewalld
+cups
+cups-browsed
+upower
+power-profiles-daemon
+udisks2
+accountsservice
+btrfs-progs
+exfatprogs
+ntfs-3g
+dosfstools
+e2fsprogs
+# Ours
+leven-system
+leven-files
+leven-player
+leven-pdf
+leven-photos
+leven-editor
+leven-calculator
+leven-tasks
+leven-screenshot
+leven-clock
+leven-calendar
+leven-installer
+leven-icons-following
+konsole
+# Fonts metric-compatible with Calibri, Cambria, Arial and Times, so Word documents keep layout
+fonts-crosextra-carlito
+fonts-crosextra-caladea
+fonts-liberation
+# Screen reader, in memory only when enabled
+orca
+speech-dispatcher-espeak-ng
+# Ubuntu-signed NVIDIA driver (series 16 cards and up). Version must match apps.txt, else Flathub renders on the CPU.
+linux-modules-nvidia-620-open-generic
+libnvidia-gl-620
+libnvidia-decode-620
+nvidia-utils-620
+libnvidia-egl-wayland1
+# Crash records and device list for USB stick testing
+systemd-coredump
+pciutils

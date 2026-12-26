@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Leven OS contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Unit]
+Description=Lidé a sítě po návratu k jiné verzi systému
+DefaultDependencies=no
+ConditionKernelCommandLine=leven.version
+RequiresMountsFor=/boot/version /var/log
+After=local-fs.target
+Before=sysinit.target systemd-user-sessions.service NetworkManager.service accounts-daemon.service bluetooth.service
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/leven-updates/leven-version start
+[Install]
+WantedBy=sysinit.target

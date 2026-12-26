@@ -1,0 +1,5 @@
+# Flathub apps shipped with the system, for all users. The Store updates and can remove them.
+org.mozilla.firefox
+org.libreoffice.LibreOffice
+# NVIDIA graphics for Flathub apps, same version as in packages.txt
+org.freedesktop.Platform.GL.nvidia-620-73-04//1.4
