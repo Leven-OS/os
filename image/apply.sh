@@ -70,6 +70,8 @@ sleep 20 & wait $!; while :; do status; sleep 60 & wait $!; done
 P
 printf '[Unit]\nDescription=Test log to the flash drive\nConditionKernelCommandLine=leven.isLive\nAfter=local-fs.target\n[Service]\nExecStart=/usr/local/sbin/leven-record\nTimeoutStopSec=20\nNice=10\nIOSchedulingClass=idle\n[Install]\nWantedBy=multi-user.target\n' >"$K/etc/systemd/system/leven-record.service"
 chmod +x "$K"/usr/local/sbin/leven-*; v systemctl enable leven-graphics leven-record >/dev/null 2>&1
+# Compressed swap in memory; the live system turns all swap off with systemd.swap=0
+printf '[zram0]\nzram-size = min(ram / 2, 4096)\ncompression-algorithm = zstd\n' >"$K/etc/systemd/zram-generator.conf"
 # Windows keeps local time in the hardware clock, so do the same
 printf '0.0 0 0\n0\nLOCAL\n' >"$K/etc/adjtime"
 rm -f "$K"/etc/apt/sources.list.d/*; printf 'deb http://archive.ubuntu.com/ubuntu resolute main universe restricted\ndeb http://archive.ubuntu.com/ubuntu resolute-updates main universe restricted\ndeb http://security.ubuntu.com/ubuntu resolute-security main universe restricted\n' >"$K/etc/apt/sources.list"

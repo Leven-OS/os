@@ -41,6 +41,7 @@ cups
 cups-browsed
 upower
 power-profiles-daemon
+systemd-zram-generator
 udisks2
 accountsservice
 btrfs-progs

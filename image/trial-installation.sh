@@ -48,6 +48,7 @@ LIMIT=200 WITHOUT_FLASH=1 machine system "${menu[@]}" wait=5 screenshot=1-intro 
     "$(o 'dodané aplikace jsou na místě' 'flatpak list --system --app --columns=application | grep -q firefox')" \
     "$(o 'aktualizace systému verzi zná' '/usr/lib/leven-updates/leven-version status | grep -q ^good=1')" \
     "$(o 'oddíly mají konečná jména' '! lsblk -rno PARTLABEL /dev/nvme0n1 | grep -q leven-installation && [ "$(sfdisk --part-label /dev/nvme0n1 5)" = "$([ '"$method"' = beside ] && echo leven-system)" ]')" \
+    "$(o 'compressed memory is on' 'grep -q zram0 /proc/swaps')" \
     "$(o 'klávesnice je česká' 'localectl status | grep -q "X11 Layout: cz"')" \
     "$(o 'clock' "grep -q $([ $zj = entire ] && echo UTC || echo LOCAL) /etc/adjtime")" \
     "text=Tajn" screenshot=3-secret "$(o 'žádná služba nespadla' '[ -z "$(systemctl --failed --no-legend)" ]')" "command=systemctl --failed --no-legend; systemd-analyze; free -m; df -h / /boot/version; cat /proc/cmdline" "command=systemctl poweroff" wait=10
