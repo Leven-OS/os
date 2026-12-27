@@ -2,7 +2,9 @@
 # SPDX-FileCopyrightText: 2026 Leven OS contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Disk image of an installed system for update tests, as root: disk.sh <root> <disk.img>
+# With EXTRA_SCRIPT the test machine needs a serial console, so EXTRA defaults to it.
 set -euo pipefail
+[ -z "${EXTRA_SCRIPT:-}" ] || EXTRA=${EXTRA:-"console=ttyS0,115200 console=tty1 systemd.debug_shell=ttyS1"}
 K=$(cd "$1" && pwd) V=$(realpath -m "$2") here=$(cd "$(dirname "$0")" && pwd) M=/run/leven-disk B=/var/tmp/leven-image-downloads/bootloader
 case $V in /dev/*) echo "To a file only"; exit 1;; esac
 rm -f "$V"; truncate -s "${EXTENT:-24G}" "$V"
