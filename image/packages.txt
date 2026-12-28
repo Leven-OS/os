@@ -74,6 +74,7 @@ speech-dispatcher-espeak-ng
 # Ubuntu-signed NVIDIA driver (series 16 cards and up). Version must match apps.txt, else Flathub renders on the CPU.
 linux-modules-nvidia-620-open-generic
 libnvidia-gl-620
+libnvidia-extra-620
 libnvidia-decode-620
 nvidia-utils-620
 libnvidia-egl-wayland1

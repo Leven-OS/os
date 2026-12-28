@@ -6,10 +6,10 @@ set -u
 here=$(cd "$(dirname "$0")" && pwd) iso=$1 ven=$2; rm -rf "$ven"
 U='sudo -u trial env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus'
 o() { echo "command=$2 && echo 'O''K    $1' || echo 'FA''IL $1'"; }
-python3 "$here/machine.py" "$iso" "$ven" wait=4 key_cap=down key_cap=ret "line=computer login:" wait=12 screenshot=1-greeter \
+python3 "$here/machine.py" "$iso" "$ven" wait=4 key_cap=down key_cap=ret "line=computer login:" wait=12 screenshot=1-choice \
   "$(o 'žádná služba nespadla' '[ -z "$(systemctl --failed --no-legend)" ]')" \
-  text=is_bad key_cap=ret wait=5 "$(o 'špatné heslo nepustí' '! pgrep -u trial leven-shell >/dev/null')" \
-  text=trial key_cap=ret wait=7 "$(o 'plochu nezakrývá obrázek Plasmy' '! pgrep ksplashqml >/dev/null')" screenshot=2-immediateLimit wait=20 screenshot=2-area "$(o 'správné heslo otevře plochu' 'pgrep -u trial leven-shell >/dev/null')" \
+  "$(o 'po startu je volba instalovat nebo vyzkoušet' 'pgrep -u trial -f "leven-installer --setup" >/dev/null && ! pgrep -u trial leven-shell >/dev/null')" \
+  key_cap=right key_cap=ret wait=7 "$(o 'plochu nezakrývá obrázek Plasmy' '! pgrep ksplashqml >/dev/null')" screenshot=2-immediateLimit wait=20 screenshot=2-area "$(o 'Vyzkoušet otevře plochu' 'pgrep -u trial leven-shell >/dev/null && ! pgrep -u trial -f "leven-installer --setup" >/dev/null')" \
   "$(o 'žádná služba člověka nespadla' '[ -z "$(systemctl --user -M trial@ --failed --no-legend)" ]')" \
   "$(o 'nový člověk má svoje složky' '[ -d /home/trial/Dokumenty ]')" \
   "$(o 'síť funguje' 'getent hosts archive.ubuntu.com >/dev/null')" \
@@ -23,5 +23,6 @@ python3 "$here/machine.py" "$iso" "$ven" wait=4 key_cap=down key_cap=ret "line=c
   key_cap=ret wait=2 text=trial key_cap=ret wait=6 "$(o 'heslo zámek odemkne' '! pgrep kscreenlocker >/dev/null')" \
   "command=for i in 1 2 3 4 5; do pkill -9 -x leven-shell; sleep 3; done" wait=12 screenshot=5-rescue "$(o 'po pádech nastoupí záchranný panel' 'pgrep -x plasmashell >/dev/null')" \
   "command=$U busctl --user call org.kde.Shutdown /Shutdown org.kde.Shutdown logout" wait=15 screenshot=6-signout "$(o 'po odhlášení je zpátky přihlášení' 'pgrep -x leven-greeter >/dev/null && ! pgrep -u trial kwin_wayland >/dev/null')" \
+  text=is_bad key_cap=ret wait=5 "$(o 'špatné heslo nepustí' '! pgrep -u trial leven-shell >/dev/null')" \
   text=trial key_cap=ret wait=25 "$(o 'druhé přihlášení vrátí náš panel' 'pgrep -u trial leven-shell >/dev/null')" screenshot=7-podruhe \
   "command=systemctl poweroff" wait=25 wait=1 2>&1 | tr -d '\000\r' | grep -aE "^(OK|FAIL|PAMĚŤ|screenshot|machine)"

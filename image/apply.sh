@@ -70,6 +70,15 @@ sleep 20 & wait $!; while :; do status; sleep 60 & wait $!; done
 P
 printf '[Unit]\nDescription=Test log to the flash drive\nConditionKernelCommandLine=leven.isLive\nAfter=local-fs.target\n[Service]\nExecStart=/usr/local/sbin/leven-record\nTimeoutStopSec=20\nNice=10\nIOSchedulingClass=idle\n[Install]\nWantedBy=multi-user.target\n' >"$K/etc/systemd/system/leven-record.service"
 chmod +x "$K"/usr/local/sbin/leven-*; v systemctl enable leven-graphics leven-record >/dev/null 2>&1
+# Live system only: start with the install-or-try screen instead of the login screen.
+# Written at boot, so the installed system, copied from the image, never gets it
+cat >"$K/usr/local/sbin/leven-setup-enable" <<'P'
+#!/bin/sh
+grep -q '^\[initial_session\]' /etc/greetd/config.toml && exit 0
+printf '\n[initial_session]\ncommand = "/usr/lib/leven-installer/leven-setup-session"\nuser = "trial"\n' >>/etc/greetd/config.toml
+P
+printf '[Unit]\nDescription=Install or try screen\nConditionKernelCommandLine=leven.isLive\nBefore=greetd.service display-manager.service\n[Service]\nType=oneshot\nExecStart=/usr/local/sbin/leven-setup-enable\n[Install]\nWantedBy=graphical.target\n' >"$K/etc/systemd/system/leven-setup.service"
+chmod +x "$K/usr/local/sbin/leven-setup-enable"; v systemctl enable leven-setup >/dev/null 2>&1
 # Compressed swap in memory; the live system turns all swap off with systemd.swap=0
 printf '[zram0]\nzram-size = min(ram / 2, 4096)\ncompression-algorithm = zstd\n' >"$K/etc/systemd/zram-generator.conf"
 # Windows keeps local time in the hardware clock, so do the same

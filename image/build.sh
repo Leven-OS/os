@@ -25,6 +25,8 @@ A=https://snapshot.ubuntu.com/ubuntu/$dayDate
     --customize-hook='rm "$1/usr/sbin/update-initramfs"; chroot "$1" dpkg-divert --quiet --local --rename --remove /usr/sbin/update-initramfs' \
     --dpkgopt='path-exclude=/usr/share/man/*' --dpkgopt='path-exclude=/usr/share/doc/*' --dpkgopt='path-include=/usr/share/doc/*/copyright' \
     --customize-hook="bash $here/apply.sh \"\$1\"" resolute "$K" - <"$W/sources"
+# Without it KWin renders on the CPU on NVIDIA and the screen stays black
+[ -f "$K/usr/lib/x86_64-linux-gnu/gbm/nvidia-drm_gbm.so" ] || { echo "NVIDIA GBM library is missing in the image"; exit 1; }
 # The fixed-date archive is old on purpose, the final system must check archive age
 [ ! -f "$K/etc/apt/apt.conf.d/99mmdebstrap" ] || : >"$K/etc/apt/apt.conf.d/99mmdebstrap"
 # Flathub apps: the first download is reused until NEW_APPS=1
