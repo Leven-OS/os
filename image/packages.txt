@@ -68,6 +68,8 @@ leven-calendar
 leven-installer
 leven-icons-following
 konsole
+# Launcher for selected vetted KDE settings modules (kcmshell6), without full systemsettings
+libkf6kcmutils-bin
 # Fonts metric-compatible with Calibri, Cambria, Arial and Times, so Word documents keep layout
 fonts-crosextra-carlito
 fonts-crosextra-caladea
