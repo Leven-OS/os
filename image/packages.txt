@@ -53,8 +53,8 @@ dosfstools
 e2fsprogs
 # Ours
 leven-system
-# PIN sign-in, off until turned on in Settings
-leven-hello
+# A name with ? is installed only when its package is among the given ones
+?leven-hello
 leven-files
 leven-player
 leven-pdf

@@ -16,7 +16,12 @@ if [ "${RESUME:-0}" = 1 ] && { [ -d "$K/etc" ] || [ -d "$U/etc" ]; }; then new=0
 [ $new = 0 ] || rm -rf "$K" "$U" "$W/work"
 rm -rf "$W/archive" "$W/iso" "$iso"; mkdir -p "$W/archive" "$W/iso/LiveOS" "$W/iso/boot/grub"
 cp "$deb"/*.deb "$W/archive/"; (cd "$W/archive" && dpkg-scanpackages -m . >Packages 2>/dev/null)
-list=$(grep -v '^#' "$here/packages.txt" | grep . | paste -sd,)
+list=$(grep -v '^#' "$here/packages.txt" | grep . | while read -r name; do
+    case $name in
+        '?'*) ! ls "$deb/${name#?}"_*.deb >/dev/null 2>&1 || echo "${name#?}" ;;
+        *) echo "$name" ;;
+    esac
+done | paste -sd,)
 A=https://snapshot.ubuntu.com/ubuntu/$dayDate
 { for s in resolute resolute-updates resolute-security; do echo "deb $A $s main universe restricted"; done
   echo "deb [trusted=yes] copy:$W/archive ./"; } >"$W/sources"
