@@ -37,6 +37,8 @@ network-manager
 wpasupplicant
 bluez
 firewalld
+# Our build of the ZeroTier client, off until an account is added by ID
+leven-zerotier-one
 cups
 cups-browsed
 upower
@@ -51,6 +53,8 @@ dosfstools
 e2fsprogs
 # Ours
 leven-system
+# PIN sign-in, off until turned on in Settings
+leven-hello
 leven-files
 leven-player
 leven-pdf
@@ -74,6 +78,7 @@ speech-dispatcher-espeak-ng
 # Ubuntu-signed NVIDIA driver (series 16 cards and up). Version must match apps.txt, else Flathub renders on the CPU.
 linux-modules-nvidia-620-open-generic
 libnvidia-gl-620
+libnvidia-extra-620
 libnvidia-decode-620
 nvidia-utils-620
 libnvidia-egl-wayland1

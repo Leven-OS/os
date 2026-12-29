@@ -6,8 +6,9 @@ export CARGO_HOME ?= $(shell getent passwd $$(id -u) | cut -d: -f6)/.cargo
 export DEB_BUILD_MAINT_OPTIONS = optimize=-lto
 # Keep build machine paths out of the built programs
 export RUSTFLAGS = --remap-path-prefix=$(CARGO_HOME)=/cargo --remap-path-prefix=$(CURDIR)=/leven
-export DEB_CFLAGS_MAINT_APPEND = -ffile-prefix-map=$(CARGO_HOME)=/cargo
-export DEB_CXXFLAGS_MAINT_APPEND = -ffile-prefix-map=$(CARGO_HOME)=/cargo
+# No debug information, it would only be stripped and thrown away
+export DEB_CFLAGS_MAINT_APPEND = -g0 -ffile-prefix-map=$(CARGO_HOME)=/cargo
+export DEB_CXXFLAGS_MAINT_APPEND = -g0 -ffile-prefix-map=$(CARGO_HOME)=/cargo
 ICONS ?= $(shell getent passwd $$(id -u) | cut -d: -f6)/icons-sets/share/icons
 
 %:
@@ -15,7 +16,7 @@ ICONS ?= $(shell getent passwd $$(id -u) | cut -d: -f6)/icons-sets/share/icons
 
 # Without Qt paths the window frame and lock screen would be installed where nothing looks
 override_dh_auto_configure:
-	dh_auto_configure -- -DCMAKE_BUILD_TYPE=RelWithDebInfo -DKDE_INSTALL_USE_QT_SYS_PATHS=ON
+	dh_auto_configure -- -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_FLAGS_RELWITHDEBINFO='-O2 -DNDEBUG' -DCMAKE_CXX_FLAGS_RELWITHDEBINFO='-O2 -DNDEBUG' -DKDE_INSTALL_USE_QT_SYS_PATHS=ON
 
 override_dh_auto_test:
 
@@ -24,12 +25,18 @@ execute_after_dh_auto_install:
 	mkdir -p debian/tmp/usr/share/icons
 	cp -a "$(ICONS)"/. debian/tmp/usr/share/icons/
 
+# Address and key come from the build environment, see packages/build.sh
+execute_after_dh_install:
+	sh debian/keyring.sh debian/leven-keyring
+
 # Icons are only copied: a GTK cache would be larger than them
 override_dh_icons:
 	dh_icons -Xusr/share/icons
 
 override_dh_missing:
 	dh_missing --fail-missing
+
+override_dh_dwz:
 
 # Takes almost ten minutes and finds nothing, restore once packages are public
 override_dh_strip_nondeterminism:

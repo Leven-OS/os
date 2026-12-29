@@ -5,7 +5,7 @@
 # With EXTRA_SCRIPT the test machine needs a serial console, so EXTRA defaults to it.
 set -euo pipefail
 [ -z "${EXTRA_SCRIPT:-}" ] || EXTRA=${EXTRA:-"console=ttyS0,115200 console=tty1 systemd.debug_shell=ttyS1"}
-K=$(cd "$1" && pwd) V=$(realpath -m "$2") here=$(cd "$(dirname "$0")" && pwd) M=/run/leven-disk B=/var/tmp/leven-image-downloads/bootloader
+K=$(cd "$1" && pwd) V=$(realpath -m "$2") here=$(cd "$(dirname "$0")" && pwd) M=${MOUNT:-/run/leven-disk} B=${DOWNLOADS:-/var/tmp/leven-image-downloads}/bootloader
 case $V in /dev/*) echo "To a file only"; exit 1;; esac
 rm -f "$V"; truncate -s "${EXTENT:-24G}" "$V"
 sfdisk -q "$V" <<<$'label: gpt\nsize=512M, type=U\nsize=2G, type=L\ntype=L'
@@ -35,9 +35,9 @@ mkdir -p "$T/boot/version" "$T/boot/efi"; mount "$S" "$T/boot/version"; mkdir -p
 core=$(ls "$T/lib/modules" | grep '^[0-9]' | sort -V | tail -1)
 unshare -m --propagation private sh -ec 'mount -t proc proc "$1/proc"; mount -t sysfs -o ro sysfs "$1/sys"; mount --bind /dev "$1/dev"
     exec chroot "$1" dracut --force --no-hostonly --add btrfs --omit "nfs iscsi multipath lvm mdraid" --zstd "/boot/initrd.img-$2" "$2"' - "$T" "$core" >/var/tmp/leven-disk-dracut.txt 2>&1
-cp "$T/boot/vmlinuz-$core" "$T/boot/version/1/vmlinuz"; cp "$T/boot/initrd.img-$core" "$T/boot/version/1/initrd"; echo "První verze" >"$T/boot/version/1/label"
+cp "$T/boot/vmlinuz-$core" "$T/boot/version/1/vmlinuz"; cp "$T/boot/initrd.img-$core" "$T/boot/version/1/initrd"; echo "First version" >"$T/boot/version/1/label"
 cp "$here/../../updates/grub.cfg" "$T/boot/version/grub/"; grub-editenv "$T/boot/version/grub/grubenv" create; grub-editenv "$T/boot/version/grub/grubenv" set good=1 latest=1 ${EXTRA:+"extra=$EXTRA"}
-printf 'menuentry "První verze" --id v1 {\n    linux /1/vmlinuz root=UUID=%s rootflags=subvol=version/1,noatime rw leven.version=1 rd.shell=0 rd.emergency=reboot panic=10 quiet splash loglevel=3 $extra\n    initrd /1/initrd\n}\nset fallback=0\n' "$r" >"$T/boot/version/grub/version.cfg"
+printf 'menuentry "First version" --id v1 {\n    linux /1/vmlinuz root=UUID=%s rootflags=subvol=version/1,noatime rw leven.version=1 rd.shell=0 rd.emergency=reboot panic=10 quiet splash loglevel=3 $extra\n    initrd /1/initrd\n}\nset fallback=0\n' "$r" >"$T/boot/version/grub/version.cfg"
 mkdir -p $M/efi; mount "$E" $M/efi; mkdir -p $M/efi/EFI/{BOOT,ubuntu}
 cp "$B/usr/lib/shim/shimx64.efi.signed.latest" $M/efi/EFI/BOOT/BOOTX64.EFI; cp "$B/usr/lib/shim/mmx64.efi" $M/efi/EFI/BOOT/; cp "$B/usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed" $M/efi/EFI/BOOT/grubx64.efi
 printf 'search --no-floppy --fs-uuid --set=root %s\nconfigfile ($root)/grub/grub.cfg\n' "$s" >$M/efi/EFI/ubuntu/grub.cfg

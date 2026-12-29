@@ -41,7 +41,9 @@ LIMIT=200 WITHOUT_FLASH=1 machine system "${menu[@]}" wait=5 screenshot=1-intro 
     "$(o 'běží z nainstalovaného disku, verze 1' 'grep -q leven.version=1 /proc/cmdline && findmnt -no FSTYPE,OPTIONS / | grep -q "btrfs.*subvol=/version/1"')" \
     "$(o 'Secure Boot zůstal zapnutý' '[ "$(od -An -tu1 -j4 -N1 /sys/firmware/efi/efivars/SecureBoot-*)" -eq 1 ]')" \
     "$(o 'účet je založený a je správce' 'id -nG jana | grep -qw sudo && getent passwd jana | grep -q Nov')" \
-    "$(o 'zkušební člověk je pryč' '! id trial >/dev/null 2>&1')" \
+    "$(o 'zkušební člověk je pryč' '! id leven >/dev/null 2>&1')" \
+    "$(o 'no rule of the live user stayed' '! ls /etc/sudoers.d/leven-live /etc/polkit-1/rules.d/49-leven-live.rules >/dev/null 2>&1')" \
+    "$(o 'úvodní volba v počítači nezůstala' '! grep -q initial_session /etc/greetd/config.toml && pgrep -x leven-greeter >/dev/null')" \
     "$(o 'instalátor v počítači nezůstal' '! ls /usr/bin/leven-installer /usr/lib/leven-installer >/dev/null 2>&1')" \
     "$(o 'počítač má vlastní označení' '[ -s /etc/machine-id ]')" \
     "$(o 'oddíly se připojily' 'mountpoint -q /home && mountpoint -q /boot/version && mountpoint -q /boot/efi && mountpoint -q /var/lib/flatpak')" \
