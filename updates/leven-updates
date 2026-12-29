@@ -5,6 +5,7 @@
 # Design: docs/specification/11-system-image.md
 set -euo pipefail
 export LC_ALL=C.UTF-8 PATH=/usr/sbin:/usr/bin:/sbin:/bin DEBIAN_FRONTEND=noninteractive
+OWN=/etc/apt/sources.list.d/leven.sources REJECTED=/etc/apt/preferences.d/00-leven-rejected
 Z=/boot/version D=/run/leven-version/disk N=/run/leven-version/freshOne S=/var/lib/leven-updates LINK=/system-update AUTOMATICALLY=/etc/org.levenos/forUpdate-automatically
 # Without these the computer would not boot or show a desktop. Updates removing them are refused.
 NEEDED="systemd linux-image-generic dracut btrfs-progs greetd kwin-wayland network-manager leven-desktop leven-greeter leven-updates"
@@ -25,13 +26,33 @@ screen() {
     else printf '\r  Počítač se aktualizuje, nevypínejte ho.  %s %%  ' "$1" >/dev/console 2>/dev/null || true; fi
 }
 
+# Our repository being down or stale must not stop Ubuntu's fixes
+refresh() {
+    local check=(-q update -o APT::Update::Error-Mode=any) others=/run/leven-updates-sources alone list
+    [ -e $OWN ] || { apt-get "${check[@]}"; return; }
+    rm -rf $others; mkdir -p $others; find /etc/apt/sources.list.d -mindepth 1 ! -path $OWN -exec ln -s -t $others {} +
+    apt-get "${check[@]}" -o Dir::Etc::sourceparts=$others -o APT::Get::List-Cleanup=0 || return 1
+    alone=(-o Dir::Etc::sourcelist=$OWN -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0)
+    apt-get "${check[@]}" "${alone[@]}" && return
+    say "Leven repository did not answer, updating the rest"
+    # Without its lists apt plans nothing it could not download
+    apt-get "${alone[@]}" indextargets --format '$(FILENAME)' | while read -r list; do rm -f "$list"* "${list%_main_binary-*}"_InRelease; done
+}
+# A version that failed or was rolled back is not offered again, a newer one is
+hold_rejected() {
+    [ -s "$S/attempted" ] || return 0
+    awk '{printf "Package: %s\nPin: version %s\nPin-Priority: -1\n\n", $1, $3}' "$S/attempted" >>$REJECTED
+    rm "$S/attempted"
+}
+
 download() {
     [ -n "$(sed -n 's/.*leven\.version=//p' /proc/cmdline)" ] || { say "this system has no versions"; exit 0; }
     # Ready without the link means systemd removed it and install never ran. Start over.
     [ "$(cat "$S/status" 2>/dev/null)" = ready ] && [ -L $LINK ] && exit 0
     # The bootloader is not updated with the rest: rollback cannot restore it
     apt-mark hold $(dpkg-query -Wf '${db:Status-Status} ${Package}\n' 'shim-signed' 'grub-efi*' 2>/dev/null | sed -n 's/^installed //p') >/dev/null 2>&1 || true
-    apt-get -q update -o APT::Update::Error-Mode=any >"$S/record-downloading" 2>&1 || error internet "package list did not download"
+    hold_rejected
+    refresh >"$S/record-downloading" 2>&1 || error internet "package list did not download"
     local plan; plan=$(apt-get "${APT[@]}" -s dist-upgrade) || error packages "apt cannot build the upgrade"
     local gone b; gone=$(sed -n 's/^Remv \([^ ]*\).*/\1/p' <<<"$plan")
     for b in $NEEDED; do grep -qx "$b" <<<"$gone" && error packages "the update would remove $b"; done
@@ -60,6 +81,7 @@ disconnect() { umount -R "$N" 2>/dev/null || umount -Rl "$N" 2>/dev/null || true
 hasFailed() {
     trap - ERR; say "installation skončila na řádku $1"; [ -n "${2:-}" ] || set -- "$1" installation
     disconnect; [ -d "$D/version/freshOne" ] && btrfs subvolume delete -R "$D/version/freshOne" >/dev/null || true; rm -rf "$Z/freshOne"
+    case $2 in packages|core) [ "$(is_vacant /)" -lt 200 ] || cp "$S/list" "$S/attempted";; esac
     cp "$S/record" "$S/record-errors" 2>/dev/null || true; status "error $2"; sync; exit 1
 }
 # Runs in system-update.target, nobody else is logged in
@@ -88,18 +110,20 @@ install() {
     [ -z "$(chroot "$N" dpkg --audit)" ] || hasFailed $LINENO packages
     rm "$N/usr/sbin/policy-rc.d"; screen 78
     core=$(ls "$N/lib/modules" | grep '^[0-9]' | sort -V | tail -1); [ -s "$N/boot/vmlinuz-$core" ] || hasFailed $LINENO core
-    chroot "$N" dracut --force --no-hostonly --add btrfs --omit "nfs iscsi multipath lvm mdraid" --zstd "/boot/initrd.img-$core" "$core" >>"$S/record" 2>&1
+    chroot "$N" dracut --force --no-hostonly --add btrfs --omit "nfs iscsi multipath lvm mdraid" --zstd "/boot/initrd.img-$core" "$core" >>"$S/record" 2>&1 || hasFailed $LINENO core
     screen 92; mkdir "$Z/freshOne"
     cp "$N/boot/vmlinuz-$core" "$Z/freshOne/vmlinuz"; cp "$N/boot/initrd.img-$core" "$Z/freshOne/initrd"; sync -f "$Z"
     cmp "$N/boot/initrd.img-$core" "$Z/freshOne/initrd"; [ -s "$Z/freshOne/initrd" ]
     printf 'Version z %s (%s)' "$(date '+%-d. %-m. %Y')" "$core" >"$Z/freshOne/label"
     # What waits in the new version for its first boot
-    printf 'nothing\n' >"$N$S/status"; cp "$S/list" "$N$S/latest-list"; date +%s >"$N$S/latest"; rm -f "$N$S"/{failure,isRollback}
+    printf 'nothing\n' >"$N$S/status"; cp "$S/list" "$N$S/latest-list"; date +%s >"$N$S/latest"; rm -f "$N$S"/{failure,isRollback,attempted}
     disconnect; sync
     following=$(( $(ls "$D/version" | grep -x '[0-9]*' | sort -n | tail -1) + 1 ))
     # The new version is now complete. It boots once the last step says so.
     mv "$D/version/freshOne" "$D/version/$following"; mv "$Z/freshOne" "$Z/$following"; sync
     /usr/lib/leven-updates/leven-version entries
+    # Stays in the old version: if the computer ends up here again, the new one was no good
+    cp "$S/list" "$S/attempted"
     grub-editenv $Z/grub/grubenv set "candidate=$following" attempts=2; status nothing; sync; screen 100
 }
 case ${1:-} in download|prepare|cancel|install) "$1";; automatically) automatically "${2:-}";; *) echo "usage: leven-updates download|prepare|cancel|install" >&2; exit 2;; esac

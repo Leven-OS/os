@@ -5,13 +5,11 @@
 set -e
 K=$1; v() { chroot "$K" /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8 "$@"; }
 echo computer >"$K/etc/hostname"; printf '127.0.0.1 localhost\n127.0.1.1 computer\n::1 localhost\n' >"$K/etc/hosts"
-sed -i 's/^# *\(cs_CZ.UTF-8\|en_US.UTF-8\) /\1 /' "$K/etc/locale.gen"; v locale-gen >/dev/null; echo LANG=cs_CZ.UTF-8 >"$K/etc/locale.conf"; ln -sf ../locale.conf "$K/etc/default/locale"
-ln -sf /usr/share/zoneinfo/Europe/Prague "$K/etc/localtime"
-printf 'XKBMODEL="pc105"\nXKBLAYOUT="cz"\nXKBVARIANT=""\nXKBOPTIONS=""\nBACKSPACE="guess"\n' >"$K/etc/default/keyboard"
-# User only for the test image; the installer creates real ones
-v useradd -m -s /bin/bash -c "Zkouška" -G sudo,video,render,audio trial; echo trial:trial | v chpasswd
-mkdir -p "$K/home/trial/Plocha"
-cp "$K/usr/share/applications/org.levenos.installer.desktop" "$K/home/trial/Plocha/"; chmod +x "$K/home/trial/Plocha/"*.desktop; v chown -R trial:trial /home/trial
+sed -i 's/^# *\(cs_CZ.UTF-8\|en_US.UTF-8\) /\1 /' "$K/etc/locale.gen"; v locale-gen >/dev/null; echo LANG=en_US.UTF-8 >"$K/etc/locale.conf"; ln -sf ../locale.conf "$K/etc/default/locale"
+ln -sf /usr/share/zoneinfo/Etc/UTC "$K/etc/localtime"
+printf 'XKBMODEL="pc105"\nXKBLAYOUT="us"\nXKBVARIANT=""\nXKBOPTIONS=""\nBACKSPACE="guess"\n' >"$K/etc/default/keyboard"
+# Account of the live system only; the installer removes it and creates real ones
+v useradd -m -s /bin/bash -c "Live session user" -G sudo,video,render,audio leven; echo leven:leven | v chpasswd
 # Otherwise Ubuntu does not let NetworkManager manage the cable
 mkdir -p "$K/etc/NetworkManager/conf.d"; touch "$K/etc/NetworkManager/conf.d/10-globally-managed-devices.conf"
 v /usr/lib/x86_64-linux-gnu/libexec/leven-greeter-apply turn_on
@@ -70,9 +68,26 @@ sleep 20 & wait $!; while :; do status; sleep 60 & wait $!; done
 P
 printf '[Unit]\nDescription=Test log to the flash drive\nConditionKernelCommandLine=leven.isLive\nAfter=local-fs.target\n[Service]\nExecStart=/usr/local/sbin/leven-record\nTimeoutStopSec=20\nNice=10\nIOSchedulingClass=idle\n[Install]\nWantedBy=multi-user.target\n' >"$K/etc/systemd/system/leven-record.service"
 chmod +x "$K"/usr/local/sbin/leven-*; v systemctl enable leven-graphics leven-record >/dev/null 2>&1
+# Live system only: start with the install-or-try screen instead of the login screen,
+# and as on Ubuntu and Fedora the live user needs no password anywhere and the screen does not lock.
+# Written at boot, so the installed system, copied from the image, never gets it
+cat >"$K/usr/local/sbin/leven-setup-enable" <<'P'
+#!/bin/sh
+passwd -dq leven
+echo 'leven ALL=(ALL:ALL) NOPASSWD: ALL' >/etc/sudoers.d/leven-live; chmod 440 /etc/sudoers.d/leven-live
+mkdir -p /etc/polkit-1/rules.d
+echo 'polkit.addRule(function(action, subject) { if (subject.user == "leven" && subject.local && subject.active) return polkit.Result.YES; });' >/etc/polkit-1/rules.d/49-leven-live.rules
+chmod 644 /etc/polkit-1/rules.d/49-leven-live.rules
+install -d -o leven -g leven /home/leven/.config
+printf '[Daemon]\nAutolock=false\nLockOnResume=false\n' >/home/leven/.config/kscreenlockerrc; chown leven:leven /home/leven/.config/kscreenlockerrc
+grep -q '^\[initial_session\]' /etc/greetd/config.toml && exit 0
+printf '\n[initial_session]\ncommand = "/usr/lib/leven-installer/leven-setup-session"\nuser = "leven"\n' >>/etc/greetd/config.toml
+P
+printf '[Unit]\nDescription=Install or try screen\nConditionKernelCommandLine=leven.isLive\nBefore=greetd.service display-manager.service\n[Service]\nType=oneshot\nExecStart=/usr/local/sbin/leven-setup-enable\n[Install]\nWantedBy=graphical.target\n' >"$K/etc/systemd/system/leven-setup.service"
+chmod +x "$K/usr/local/sbin/leven-setup-enable"; v systemctl enable leven-setup >/dev/null 2>&1
 # Compressed swap in memory; the live system turns all swap off with systemd.swap=0
 printf '[zram0]\nzram-size = min(ram / 2, 4096)\ncompression-algorithm = zstd\n' >"$K/etc/systemd/zram-generator.conf"
 # Windows keeps local time in the hardware clock, so do the same
 printf '0.0 0 0\n0\nLOCAL\n' >"$K/etc/adjtime"
-rm -f "$K"/etc/apt/sources.list.d/*; printf 'deb http://archive.ubuntu.com/ubuntu resolute main universe restricted\ndeb http://archive.ubuntu.com/ubuntu resolute-updates main universe restricted\ndeb http://security.ubuntu.com/ubuntu resolute-security main universe restricted\n' >"$K/etc/apt/sources.list"
+find "$K/etc/apt/sources.list.d" -mindepth 1 ! -name leven.sources -delete; printf 'deb http://archive.ubuntu.com/ubuntu resolute main universe restricted\ndeb http://archive.ubuntu.com/ubuntu resolute-updates main universe restricted\ndeb http://security.ubuntu.com/ubuntu resolute-security main universe restricted\n' >"$K/etc/apt/sources.list"
 printf 'Package: snapd\nPin: release *\nPin-Priority: -1\n' >"$K/etc/apt/preferences.d/without-snapu"

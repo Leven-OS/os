@@ -17,7 +17,7 @@ SAFELY=1 FLASH_DRIVE=1 DISK=$D/disk python3 "$here/machine.py" "$1" "$2" wait=6 
   "$(o 'zápis na něj jádro odmítne' '! dd if=/dev/urandom of=/dev/nvme0n1p1 bs=4096 count=1 conv=fsync 2>/dev/null')" \
   "$(o 'odkládací oddíl se nepoužívá' '! grep -q nvme /proc/swaps')" \
   "$(o 'nic z disku není připojené' '! grep -q nvme /proc/mounts')" \
-  text=trial key_cap=ret wait=35 screenshot=1-area "$(o 'plocha naběhne' 'pgrep -u trial leven-shell >/dev/null')" \
+  text=leven key_cap=ret wait=35 screenshot=1-area "$(o 'plocha naběhne' 'pgrep -u leven leven-shell >/dev/null')" \
   "command=udisksctl info -b /dev/nvme0n1p1 2>&1 | grep -E 'Hint(Ign|Sys)|Error'" \
   "$(o 'v Souborech se disk nenabídne' 'udisksctl info -b /dev/nvme0n1p1 | grep -q "HintIgnore: *true"')" \
   "$(o 'hodiny počítače zůstanou v místním čase' 'grep -q LOCAL /etc/adjtime && timedatectl show -p LocalRTC --value | grep -q yes')" \

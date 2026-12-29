@@ -38,8 +38,8 @@ def release():
     try:
         while serial.recv(65536): pass
     except BlockingIOError: pass
-# The machine sends key positions, the system uses a Czech QWERTZ layout
-CHARS = {"z": "y", "y": "z", " ": "spc", "-": "minus", ".": "dot", ",": "comma", "\n": "ret"}
+# The machine sends key positions; KEYBOARD=cz for a system with the Czech QWERTZ layout
+CHARS = {**({"z": "y", "y": "z"} if os.environ.get("KEYBOARD") == "cz" else {}), " ": "spc", "-": "minus", ".": "dot", ",": "comma", "\n": "ret"}
 def key_cap(k): qmp("send-key", keys=[{"type": "qcode", "data": x} for x in k.split("-")]); time.sleep(.06)
 def spot(x, y): qmp("input-send-event", events=[{"type": "abs", "data": {"axis": a, "value": int(h * 32767 / m)}} for a, h, m in (("x", x, S), ("y", y, V))]); time.sleep(.15)
 def cti(p): return re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]", "", open(p, errors="replace").read()) if os.path.exists(p) else ""
