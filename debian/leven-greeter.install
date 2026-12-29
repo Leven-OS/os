@@ -1,4 +1,0 @@
-usr/bin/leven-greeter
-usr/lib/*/libexec/leven-greeter-*
-usr/lib/tmpfiles.d/leven-greeter.conf
-usr/share/polkit-1/actions/org.levenos.greeter.policy

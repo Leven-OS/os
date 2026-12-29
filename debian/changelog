@@ -1,11 +1,5 @@
-leven (26.12.0) resolute; urgency=medium
+leven-os (26.12.6) resolute; urgency=medium
 
-  * Numbers are year.month.patch. Signed Leven repository (leven-keyring).
+  * First release built from its own repository.
 
- -- Leven OS contributors <authors@example.invalid>  Sun, 27 Dec 2026 12:00:00 +0100
-
-leven (0.1.0) resolute; urgency=medium
-
-  * First packages.
-
- -- Leven OS contributors <authors@example.invalid>  Fri, 25 Dec 2026 04:00:00 +0100
+ -- Leven OS contributors <authors@example.invalid>  Tue, 29 Dec 2026 15:00:00 +0100

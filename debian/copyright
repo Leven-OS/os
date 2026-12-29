@@ -5,10 +5,5 @@ Files: *
 Copyright: 2026 Leven OS contributors
 License: GPL-3.0-or-later
 
-Files: design/fonts/*
-Copyright: autoři jednotlivých písem, licence je u každého z nich ve stejné složce
-License: OFL-1.1
- Úplné znění je v /usr/share/fonts/org.levenos.
-
 License: GPL-3.0-or-later
  Úplné znění je v /usr/share/common-licenses/GPL-3.
