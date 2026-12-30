@@ -25,7 +25,7 @@ Description: Key and address of the Leven repository
 Package: leven-system
 Architecture: all
 Section: metapackages
-Depends: ${misc:Depends}, leven-desktop (>= 26.12.8), leven-greeter (>= 26.12.8), leven-store (>= 26.12.8), leven-updates (= ${source:Version}), leven-keyring (= ${source:Version})
+Depends: ${misc:Depends}, leven-desktop (>= 26.12.9), leven-greeter (>= 26.12.9), leven-store (>= 26.12.9), leven-updates (= ${source:Version}), leven-keyring (= ${source:Version})
 Recommends: leven-files, leven-player, leven-pdf, leven-photos, leven-editor, leven-calculator, leven-tasks, leven-screenshot, leven-clock, leven-calendar, konsole
 Description: The whole desktop including apps
  Empty package that installs everything else. Individual apps
