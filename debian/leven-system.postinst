@@ -1,0 +1,13 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Leven OS contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -e
+
+# Close SSH on public networks once, unless an SSH server was already chosen
+if [ "$1" = configure ] && { [ -z "$2" ] || dpkg --compare-versions "$2" lt 26.12.10~; } &&
+    [ "$(dpkg-query -W -f='${db:Status-Status}' openssh-server 2>/dev/null)" != installed ]; then
+    firewall-offline-cmd -q --zone=public --remove-service=ssh
+    ! firewall-cmd -q --state 2>/dev/null || firewall-cmd -q --zone=public --remove-service=ssh
+fi
+
+#DEBHELPER#
