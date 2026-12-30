@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Builds all packages of Leven OS into ~/packages: build.sh [repository...], "clean" from scratch.
 # Repositories lying next to os are built as they are, missing ones are cloned at the tag in versions.txt.
-# VERSION=26.12.7 overrides debian/changelog. REPOSITORY_URL, REPOSITORY_KEY (public key file) and
+# VERSION=26.12.8 overrides debian/changelog. REPOSITORY_URL, REPOSITORY_KEY (public key file) and
 # REPOSITORY_CHANNEL fill leven-keyring, without them installed computers get no Leven updates.
 # EXTRA_DEBS=<folder> adds ready packages that are not built from these repositories.
 set -euo pipefail
